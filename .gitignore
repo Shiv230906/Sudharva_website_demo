@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+backend/venv/
+backend/.venv/
+venv/
+.venv/
+
+# Production & Build outputs
+.next/
+frontend/.next/
+frontend/out/
+frontend/build/
+dist/
+build/
+
+# Python cache & artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+backend/**/__pycache__/
+
+# Environment & Local files
+.env*.local
+.vercel
+*.tsbuildinfo
+
+# Operating System Files
+.DS_Store
+Thumbs.db
