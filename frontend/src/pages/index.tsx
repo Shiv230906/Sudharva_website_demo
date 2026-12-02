@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Head from 'next/head';
 import Link from 'next/link';
@@ -63,23 +63,28 @@ export default function OverviewPage() {
   const stepsEarned = participant.step_progress.steps_earned;
   const completionPct = Number(participant.step_progress.completion_percentage);
 
-  const sceneRunners: LeaderboardEntry[] = [
-    {
-      id: participant.id,
-      name: participant.name,
-      bib_number: participant.bib_number,
-      category_name: participant.category.name,
-      target_steps: stepsTarget,
-      steps_earned: stepsEarned,
-      completion_percentage: completionPct,
-      rank: participant.step_progress.current_rank,
-      rank_change: participant.step_progress.rank_change,
-      avatar_color: '#E11D48',
-      city: participant.city,
-      is_logged_in_user: true
-    },
-    ...nearby_runners
-  ].sort((a, b) => b.steps_earned - a.steps_earned);
+  const sceneRunners: LeaderboardEntry[] = useMemo(() => {
+    return [
+      {
+        id: participant.id,
+        name: participant.name,
+        bib_number: participant.bib_number,
+        category_name: participant.category.name,
+        target_steps: stepsTarget,
+        steps_earned: stepsEarned,
+        completion_percentage: completionPct,
+        rank: participant.step_progress.current_rank,
+        rank_change: participant.step_progress.rank_change,
+        avatar_color: participant.avatar_color || '#E11D48',
+        avatar_id: participant.avatar_id || 'runner_01',
+        avatar_seed: participant.avatar_seed || '100',
+        appearance_configuration: participant.appearance_configuration,
+        city: participant.city,
+        is_logged_in_user: true,
+      },
+      ...nearby_runners,
+    ].sort((a, b) => b.steps_earned - a.steps_earned);
+  }, [participant, nearby_runners, stepsTarget, stepsEarned, completionPct]);
 
   return (
     <div className="min-h-screen text-slate-800 flex flex-col font-sans">
@@ -129,7 +134,12 @@ export default function OverviewPage() {
 
         {/* 3D Virtual Marathon Track */}
         <div className="mb-6">
-          <MarathonScene participants={sceneRunners} selectedBib={participant.bib_number} />
+          <MarathonScene
+            participants={sceneRunners}
+            selectedBib={participant.bib_number}
+            runnersAheadCount={data.runners_ahead_count ?? 34}
+            runnersBehindCount={data.runners_behind_count ?? 80}
+          />
         </div>
 
         {/* ========================================================================= */}

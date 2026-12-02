@@ -1,0 +1,531 @@
+[
+  {
+    "file": "Running.fbx",
+    "sizeMB": 1.72,
+    "characterParts": [
+      "Beta_Surface",
+      "Beta_Joints"
+    ],
+    "skinnedMeshCount": 2,
+    "totalVertices": 147336,
+    "bonesCount": 129,
+    "rootBone": "mixamorigHips",
+    "materials": [
+      "Beta_HighLimbsGeoSG3",
+      "Beta_Joints_MAT1"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.633,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (1).fbx",
+    "sizeMB": 56.63,
+    "characterParts": [
+      "Ch22_Shirt",
+      "Ch22_Pants",
+      "Ch22_Body",
+      "Ch22_Eyelashes",
+      "Ch22_Sneakers",
+      "Ch22_Hair"
+    ],
+    "skinnedMeshCount": 6,
+    "totalVertices": 164649,
+    "bonesCount": 111,
+    "rootBone": "mixamorig2Hips",
+    "materials": [
+      "Ch22_body",
+      "Ch22_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.633,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (2).fbx",
+    "sizeMB": 50.69,
+    "characterParts": [
+      "Ch21_Pants",
+      "Ch21_Shirt",
+      "Ch21_Body",
+      "Ch21_Shoes",
+      "Ch21_Eyelasshes",
+      "Ch21_Hair"
+    ],
+    "skinnedMeshCount": 6,
+    "totalVertices": 177576,
+    "bonesCount": 113,
+    "rootBone": "mixamorigHips",
+    "materials": [
+      "Ch21_body",
+      "Ch21_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (3).fbx",
+    "sizeMB": 27.08,
+    "characterParts": [
+      "Hair",
+      "Shoes",
+      "Eyes",
+      "Tops",
+      "Body",
+      "Bottoms",
+      "Eyelashes"
+    ],
+    "skinnedMeshCount": 7,
+    "totalVertices": 105582,
+    "bonesCount": 114,
+    "rootBone": "mixamorigHips",
+    "materials": [
+      "Hairmat",
+      "Shoesmat",
+      "Bodymat",
+      "Topmat",
+      "Bottommat",
+      "Eyelashmat"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.633,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (4).fbx",
+    "sizeMB": 47.72,
+    "characterParts": [
+      "Ch07_Heels",
+      "Ch07_Body",
+      "Ch07_Eyelashes",
+      "Ch07_Pants",
+      "Ch07_Suit",
+      "Ch07_Shirt",
+      "Ch07_Hair"
+    ],
+    "skinnedMeshCount": 7,
+    "totalVertices": 158493,
+    "bonesCount": 136,
+    "rootBone": "mixamorig8Hips",
+    "materials": [
+      "Ch07_body",
+      "Ch07_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (5).fbx",
+    "sizeMB": 51.48,
+    "characterParts": [
+      "Ch31_Body",
+      "Ch31_Pants",
+      "Ch31_Sweater",
+      "Ch31_Collar",
+      "Ch31_Eyelashes",
+      "Ch31_Shoes",
+      "Ch31_Hair"
+    ],
+    "skinnedMeshCount": 7,
+    "totalVertices": 150786,
+    "bonesCount": 128,
+    "rootBone": "mixamorig9Hips",
+    "materials": [
+      "Ch31_body",
+      "Ch31_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (6).fbx",
+    "sizeMB": 83.28,
+    "characterParts": [
+      "Ch08_Body",
+      "Ch08_Sneakers",
+      "Ch08_Eyelashes",
+      "Ch08_Pants",
+      "Ch08_Hoodie",
+      "Ch08_Hair",
+      "Ch08_Beard"
+    ],
+    "skinnedMeshCount": 7,
+    "totalVertices": 168756,
+    "bonesCount": 126,
+    "rootBone": "mixamorig7Hips",
+    "materials": [
+      "Ch08_body",
+      "Ch08_body1",
+      "Ch08_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (7).fbx",
+    "sizeMB": 47.77,
+    "characterParts": [
+      "Ch02_Cloth",
+      "Ch02_Eyelashes",
+      "Ch02_Body",
+      "Ch02_Sneakers",
+      "Ch02_Socks",
+      "Ch02_Hair"
+    ],
+    "skinnedMeshCount": 6,
+    "totalVertices": 160359,
+    "bonesCount": 129,
+    "rootBone": "mixamorigHips",
+    "materials": [
+      "Ch02_body",
+      "Ch02_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (8).fbx",
+    "sizeMB": 51.53,
+    "characterParts": [
+      "Ch42_Sneakers",
+      "Ch42_Body1",
+      "Ch42_Shirt",
+      "Ch42_Shorts",
+      "Ch42__Eyelashes",
+      "Ch42_Hair1"
+    ],
+    "skinnedMeshCount": 6,
+    "totalVertices": 150546,
+    "bonesCount": 109,
+    "rootBone": "mixamorigHips",
+    "materials": [
+      "Ch42_Body",
+      "Ch42_Hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (9).fbx",
+    "sizeMB": 49.7,
+    "characterParts": [
+      "Ch38_Shorts",
+      "Ch38_Shirt",
+      "Ch38_Socks",
+      "Ch38_Body",
+      "Ch38_Shoes",
+      "Ch38_Eyelashes",
+      "Ch38_Hair"
+    ],
+    "skinnedMeshCount": 7,
+    "totalVertices": 144420,
+    "bonesCount": 128,
+    "rootBone": "mixamorig5Hips",
+    "materials": [
+      "Ch38_body",
+      "Ch38_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (10).fbx",
+    "sizeMB": 54.11,
+    "characterParts": [
+      "Ch27_Shirt",
+      "Ch27_Pants",
+      "Ch27_Suit",
+      "Ch27_Heels",
+      "Ch27_Body",
+      "Ch27_Eyelashes",
+      "Ch27_Hair"
+    ],
+    "skinnedMeshCount": 7,
+    "totalVertices": 149025,
+    "bonesCount": 134,
+    "rootBone": "mixamorig11Hips",
+    "materials": [
+      "Ch27_body",
+      "Ch27_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (11).fbx",
+    "sizeMB": 50.56,
+    "characterParts": [
+      "Ch37_Pants",
+      "Ch37_Sneakers",
+      "Ch37_Shirt",
+      "Ch37_Eyeleashes",
+      "Ch37_Body",
+      "Ch37_Zipper",
+      "Ch37_Hair"
+    ],
+    "skinnedMeshCount": 7,
+    "totalVertices": 156354,
+    "bonesCount": 118,
+    "rootBone": "mixamorig6Hips",
+    "materials": [
+      "Ch38_body",
+      "Ch37_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (12).fbx",
+    "sizeMB": 43.28,
+    "characterParts": [
+      "Ch12"
+    ],
+    "skinnedMeshCount": 1,
+    "totalVertices": 147540,
+    "bonesCount": 65,
+    "rootBone": "mixamorig4Hips",
+    "materials": [
+      "Ch12_body",
+      "Ch12_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (13).fbx",
+    "sizeMB": 47.93,
+    "characterParts": [
+      "Ch28_Body",
+      "Ch28_Sneakers",
+      "Ch28_Pants",
+      "Ch28_Hoody",
+      "Ch28_Eyelashes",
+      "Ch28_Hair"
+    ],
+    "skinnedMeshCount": 6,
+    "totalVertices": 143598,
+    "bonesCount": 120,
+    "rootBone": "mixamorig10Hips",
+    "materials": [
+      "Ch28_body",
+      "Ch28_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  },
+  {
+    "file": "Running (14).fbx",
+    "sizeMB": 44.65,
+    "characterParts": [
+      "Ch41_Body",
+      "Ch41_Pants",
+      "Ch41_Shirt",
+      "Ch41_Coat",
+      "Ch41_Shoe",
+      "Ch41_Eyelashes",
+      "Ch41_Hair"
+    ],
+    "skinnedMeshCount": 7,
+    "totalVertices": 152277,
+    "bonesCount": 131,
+    "rootBone": "mixamorig4Hips",
+    "materials": [
+      "Ch41_body",
+      "Ch41_hair"
+    ],
+    "animations": [
+      {
+        "name": "mixamo.com",
+        "duration": 0.7,
+        "tracks": 53
+      },
+      {
+        "name": "Take 001",
+        "duration": 0,
+        "tracks": 0
+      }
+    ],
+    "isCompleteCharacter": true,
+    "hasRunningAnim": true,
+    "canBeUsedDirectly": true
+  }
+]

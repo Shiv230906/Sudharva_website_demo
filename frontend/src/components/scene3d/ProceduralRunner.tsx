@@ -47,8 +47,8 @@ export const ProceduralRunner: React.FC<RunnerProps> = React.memo(({
   const torsoRef = useRef<THREE.Group>(null);
 
   const targetZ = useMemo(() => {
-    const startZ = -70;
-    const finishZ = 70;
+    const startZ = -55;
+    const finishZ = 65;
     const clamped = Math.min(100, Math.max(0, progressPercent));
     return startZ + (clamped / 100) * (finishZ - startZ);
   }, [progressPercent]);

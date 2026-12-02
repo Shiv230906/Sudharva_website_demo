@@ -52,6 +52,9 @@ export interface Participant {
   email: string;
   category: Category;
   avatar_color: string;
+  avatar_id?: string;
+  avatar_seed?: string | number;
+  appearance_configuration?: Record<string, string | boolean>;
   gender: string;
   city: string;
   bio?: string;
@@ -73,6 +76,9 @@ export interface LeaderboardEntry {
   rank: number;
   rank_change: number;
   avatar_color: string;
+  avatar_id?: string;
+  avatar_seed?: string | number;
+  appearance_configuration?: Record<string, string | boolean>;
   city: string;
   is_logged_in_user: boolean;
 }
@@ -80,6 +86,8 @@ export interface LeaderboardEntry {
 export interface DashboardOverviewData {
   participant: Participant;
   nearby_runners: LeaderboardEntry[];
+  runners_ahead_count?: number;
+  runners_behind_count?: number;
   next_achievement: {
     title: string;
     required_percentage: number;
