@@ -52,7 +52,8 @@ class ParticipantSerializer(serializers.ModelSerializer):
         model = Participant
         fields = [
             'id', 'name', 'bib_number', 'email', 'category',
-            'avatar_color', 'gender', 'city', 'bio',
+            'avatar_color', 'avatar_id', 'avatar_seed', 'appearance_configuration',
+            'gender', 'city', 'bio',
             'created_at', 'is_logged_in_user',
             'step_progress', 'badges', 'certificate', 'gift_tracking'
         ]
@@ -70,5 +71,6 @@ class LeaderboardEntrySerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'bib_number', 'category_name', 'target_steps',
             'steps_earned', 'completion_percentage', 'rank', 'rank_change',
-            'avatar_color', 'city', 'is_logged_in_user'
+            'avatar_color', 'avatar_id', 'avatar_seed', 'appearance_configuration',
+            'city', 'is_logged_in_user'
         ]

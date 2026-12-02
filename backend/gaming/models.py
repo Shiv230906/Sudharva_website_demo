@@ -27,6 +27,9 @@ class Participant(models.Model):
     email = models.EmailField(unique=True)
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="participants")
     avatar_color = models.CharField(max_length=30, default="#EC4899") # Hex color or preset
+    avatar_id = models.CharField(max_length=50, default="runner_01", blank=True)
+    avatar_seed = models.CharField(max_length=100, default="1", blank=True)
+    appearance_configuration = models.JSONField(default=dict, blank=True)
     gender = models.CharField(max_length=20, default="unspecified")
     city = models.CharField(max_length=100, default="Bengaluru")
     bio = models.TextField(blank=True)

@@ -32,13 +32,25 @@ class DashboardOverviewView(APIView):
 
         serializer = ParticipantSerializer(participant)
         
-        # Nearby runners on track (rank +/- 2)
+        # Nearby runners on track (configurable ahead/behind, default 10)
         current_rank = participant.step_progress.current_rank
+        ahead = int(request.query_params.get('ahead', 10))
+        behind = int(request.query_params.get('behind', 10))
         nearby = Participant.objects.filter(
             category=participant.category,
-            step_progress__current_rank__range=(max(1, current_rank - 2), current_rank + 2)
+            step_progress__current_rank__range=(max(1, current_rank - ahead), current_rank + behind)
         ).exclude(id=participant.id).order_by('step_progress__current_rank')
         nearby_serializer = LeaderboardEntrySerializer(nearby, many=True)
+
+        # Peripheral counts for track indicators
+        runners_ahead_count = Participant.objects.filter(
+            category=participant.category,
+            step_progress__current_rank__lt=current_rank
+        ).count()
+        runners_behind_count = Participant.objects.filter(
+            category=participant.category,
+            step_progress__current_rank__gt=current_rank
+        ).count()
 
         # Community impact stats
         total_steps = sum(p.step_progress.steps_earned for p in Participant.objects.all())
@@ -53,6 +65,8 @@ class DashboardOverviewView(APIView):
         return Response({
             "participant": serializer.data,
             "nearby_runners": nearby_serializer.data,
+            "runners_ahead_count": runners_ahead_count,
+            "runners_behind_count": runners_behind_count,
             "next_achievement": {
                 "title": next_achievement.title if next_achievement else "All Milestones Completed!",
                 "required_percentage": next_achievement.required_percentage if next_achievement else 100,
