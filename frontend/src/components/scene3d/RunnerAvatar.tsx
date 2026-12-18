@@ -28,14 +28,17 @@ export interface RunnerAvatarProps {
   progressPercent: number; // 0 to 100
   laneIndex: number;
   totalLanes?: number;
+  lateralOffset?: number;
+  variantIndex?: number;
+  loadPriority?: number;
   onLoadStatusChange?: (participantId: number | string, status: AvatarLoadStatus) => void;
 }
 
 // ---------------------------------------------------------------------------
 // Shared Ground Disc & Halo Geometries (Zero per-instance geometry leaks)
 // ---------------------------------------------------------------------------
-const groundShadowGeo = new THREE.CircleGeometry(0.56, 20);
-const haloRingGeo = new THREE.RingGeometry(0.72, 0.92, 36);
+const groundShadowGeo = new THREE.CircleGeometry(0.66, 20);
+const haloRingGeo = new THREE.RingGeometry(0.84, 1.06, 36);
 const shadowMat = new THREE.MeshBasicMaterial({
   color: '#000000',
   opacity: 0.32,
@@ -199,6 +202,7 @@ FallbackRunnerSilhouette.displayName = 'FallbackRunnerSilhouette';
 export const RunnerAvatar: React.FC<RunnerAvatarProps> = React.memo(({
   participantId,
   avatarId,
+  avatarSeed,
   appearanceConfiguration,
   participantName,
   earnedSteps,
@@ -208,6 +212,9 @@ export const RunnerAvatar: React.FC<RunnerAvatarProps> = React.memo(({
   progressPercent,
   laneIndex,
   totalLanes = 6,
+  lateralOffset = 0,
+  variantIndex = 0,
+  loadPriority,
   onLoadStatusChange,
 }) => {
   const { camera } = useThree();
@@ -226,15 +233,18 @@ export const RunnerAvatar: React.FC<RunnerAvatarProps> = React.memo(({
     return startZ + (clamped / 100) * (finishZ - startZ);
   }, [progressPercent]);
 
-  // Lane X position across track width 24m (6 lanes -> 4.0m each)
+  // Lane X position across track width 24m (6 lanes -> 4.0m each) plus natural lateral offset
   const laneX = useMemo(() => {
     const roadWidth = 24;
     const laneWidth = roadWidth / 6;
-    return (laneIndex - (totalLanes - 1) / 2) * laneWidth;
-  }, [laneIndex, totalLanes]);
+    return (laneIndex - (totalLanes - 1) / 2) * laneWidth + lateralOffset;
+  }, [laneIndex, totalLanes, lateralOffset]);
 
-  // Archetype colors (for fallback if FBX fails)
-  const archetype = useMemo(() => getAvatarArchetype(avatarId, participantId), [avatarId, participantId]);
+  // Archetype colors (also used to tint reused avatar variants cleanly)
+  const archetype = useMemo(
+    () => getAvatarArchetype(avatarId, participantId, avatarSeed),
+    [avatarId, participantId, avatarSeed]
+  );
   const appearance: AvatarAppearanceConfig = useMemo(
     () => ({ ...archetype.defaults, ...appearanceConfiguration }),
     [archetype, appearanceConfiguration]
@@ -243,8 +253,8 @@ export const RunnerAvatar: React.FC<RunnerAvatarProps> = React.memo(({
   // Load, clone & fully initialize FBX runner before revealing it
   useEffect(() => {
     let isMounted = true;
-    const fbxFile = getFbxAvatarFile(avatarId, participantId);
-    const priority = isCurrentParticipant ? 100 : isFocusedParticipant ? 80 : Math.max(1, 50 - participantRank);
+    const fbxFile = getFbxAvatarFile(avatarId, participantId, avatarSeed);
+    const priority = loadPriority ?? (isCurrentParticipant ? 100 : isFocusedParticipant ? 80 : Math.max(1, 50 - participantRank));
 
     setLoadStatus('loading');
     onLoadStatusChange?.(participantId, 'loading');
@@ -252,8 +262,14 @@ export const RunnerAvatar: React.FC<RunnerAvatarProps> = React.memo(({
     loadFbxTemplate(fbxFile, priority)
       .then((template) => {
         if (!isMounted) return;
-        const phaseOffset = (laneIndex * 0.13 + (participantRank % 5) * 0.09);
-        const runner = instantiateFbxRunner(template, 1.0, phaseOffset);
+        const phaseOffset = laneIndex * 0.13 + (participantRank % 5) * 0.09;
+        const runner = instantiateFbxRunner(
+          template,
+          1.0,
+          phaseOffset,
+          variantIndex,
+          appearance.jerseyColor
+        );
 
         // Dispose any previous instance before swapping
         disposeFbxRunner(fbxRunnerRef.current);
@@ -274,7 +290,7 @@ export const RunnerAvatar: React.FC<RunnerAvatarProps> = React.memo(({
       disposeFbxRunner(fbxRunnerRef.current);
       fbxRunnerRef.current = null;
     };
-  }, [avatarId, participantId, participantName]);
+  }, [avatarId, avatarSeed, participantId, participantName, variantIndex, appearance.jerseyColor]);
 
   // High-DPI Nameplate Sprite
   const nametagSprite = useMemo(() => {
@@ -293,9 +309,9 @@ export const RunnerAvatar: React.FC<RunnerAvatarProps> = React.memo(({
       depthWrite: false,
     });
     const sprite = new THREE.Sprite(spriteMat);
-    // Vertical stagger across neighboring lanes prevents label collisions
-    const staggerY = (laneIndex % 2) * 0.22 + (isCurrentParticipant ? 0.16 : isFocusedParticipant ? 0.14 : 0);
-    sprite.position.set(0, 2.52 + staggerY, 0);
+    // Raised cleanly above 2.30 m avatar head + staggered across adjacent lanes
+    const staggerY = (laneIndex % 2) * 0.24 + (isCurrentParticipant ? 0.18 : isFocusedParticipant ? 0.15 : 0);
+    sprite.position.set(0, 2.86 + staggerY, 0);
     sprite.scale.set(2.5, 0.94, 1);
     return sprite;
   }, [participantName, earnedSteps, participantRank, isCurrentParticipant, isFocusedParticipant, laneIndex]);
@@ -327,14 +343,35 @@ export const RunnerAvatar: React.FC<RunnerAvatarProps> = React.memo(({
     );
     runnerGroup.current.position.x = laneX;
 
-    // Distance-compensated nameplate scale so cards stay crisp and legible at all zoom levels
+    // Distance-compensated nameplate scale + overhead Top View offset so avatars stay visible
     if (nametagSprite) {
       runnerGroup.current.getWorldPosition(worldPosVec.current);
       const dist = camera.position.distanceTo(worldPosVec.current);
+
+      // Detect overhead / Top View angle (heightRatio -> 1.0 when camera looks straight down)
+      const heightRatio = THREE.MathUtils.clamp(
+        (camera.position.y - worldPosVec.current.y) / Math.max(0.1, dist),
+        0,
+        1
+      );
+      const overheadBlend = THREE.MathUtils.smoothstep(heightRatio, 0.55, 0.9);
+
+      const staggerY =
+        (laneIndex % 2) * 0.24 + (isCurrentParticipant ? 0.18 : isFocusedParticipant ? 0.15 : 0);
+      const baseTopY = 2.86 + staggerY;
+
+      // In Top View, shift nameplate cleanly behind the runner (-Z) so their full body & halo remain unobstructed
+      nametagSprite.position.set(
+        0,
+        baseTopY - 1.55 * overheadBlend,
+        -1.75 * overheadBlend
+      );
+
       const mult = THREE.MathUtils.clamp(0.68 + dist * 0.044, 0.72, 2.1);
+      const overheadScaleFactor = 1 - 0.30 * overheadBlend;
       const baseH = isCurrentParticipant ? 0.96 : isFocusedParticipant ? 0.90 : 0.80;
       const aspect = 512 / 192;
-      const finalH = baseH * mult;
+      const finalH = baseH * mult * overheadScaleFactor;
       nametagSprite.scale.set(finalH * aspect, finalH, 1);
 
       // Priority draw order: current user > focused > closer runners
@@ -344,12 +381,15 @@ export const RunnerAvatar: React.FC<RunnerAvatarProps> = React.memo(({
           ? 90
           : Math.max(1, Math.round(70 - Math.min(68, dist)));
 
-      // Softly fade far background labels so close competitors don't get cluttered
+      // Softly fade & hide distant low-priority labels so 25 runners remain readable without crowding
       const mat = nametagSprite.material as THREE.SpriteMaterial;
       if (!isCurrentParticipant && !isFocusedParticipant) {
-        mat.opacity = dist > 55 ? THREE.MathUtils.clamp(1 - (dist - 55) / 25, 0.55, 0.98) : 0.98;
+        const opacity = dist > 40 ? THREE.MathUtils.clamp(1 - (dist - 40) / 15, 0, 0.96) : 0.96;
+        mat.opacity = opacity;
+        nametagSprite.visible = opacity > 0.08;
       } else {
         mat.opacity = 1.0;
+        nametagSprite.visible = true;
       }
     }
   });
@@ -394,12 +434,14 @@ export const RunnerAvatar: React.FC<RunnerAvatarProps> = React.memo(({
       {loadStatus === 'ready' && fbxRunner ? (
         <primitive object={fbxRunner.instance} />
       ) : (
-        <FallbackRunnerSilhouette
-          jerseyColor={appearance.jerseyColor}
-          shortsColor={appearance.shortsColor}
-          skinColor={appearance.skinColor}
-          isCurrentParticipant={isCurrentParticipant}
-        />
+        <group scale={[1.18, 1.18, 1.18]}>
+          <FallbackRunnerSilhouette
+            jerseyColor={appearance.jerseyColor}
+            shortsColor={appearance.shortsColor}
+            skinColor={appearance.skinColor}
+            isCurrentParticipant={isCurrentParticipant}
+          />
+        </group>
       )}
     </group>
   );

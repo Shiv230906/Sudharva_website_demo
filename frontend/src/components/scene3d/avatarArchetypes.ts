@@ -192,17 +192,90 @@ export const AVATAR_ARCHETYPES: Record<string, AvatarArchetype> = {
       hasSunglasses: true,
     },
   },
+  runner_11: {
+    id: 'runner_11',
+    name: 'Kiran',
+    code: 'A11',
+    gender: 'male',
+    defaults: {
+      jerseyColor: '#0284C7', // Sky Blue
+      shortsColor: '#0F172A',
+      shoeColor: '#38BDF8',
+      skinColor: '#C88D5E',
+      hairColor: '#1C1917',
+      bibNumber: '111',
+      bibColor: '#FFFFFF',
+    },
+  },
+  runner_12: {
+    id: 'runner_12',
+    name: 'Diya',
+    code: 'A12',
+    gender: 'female',
+    defaults: {
+      jerseyColor: '#DB2777', // Magenta
+      shortsColor: '#1E293B',
+      shoeColor: '#F472B6',
+      skinColor: '#DCA38E',
+      hairColor: '#292524',
+      bibNumber: '112',
+      bibColor: '#FFFFFF',
+      hasLeggings: true,
+    },
+  },
+  runner_13: {
+    id: 'runner_13',
+    name: 'Kabir',
+    code: 'A13',
+    gender: 'male',
+    defaults: {
+      jerseyColor: '#4F46E5', // Indigo
+      shortsColor: '#1E293B',
+      shoeColor: '#818CF8',
+      skinColor: '#B87E52',
+      hairColor: '#1C1917',
+      bibNumber: '113',
+      bibColor: '#FFFFFF',
+      hasArmband: true,
+    },
+  },
+  runner_14: {
+    id: 'runner_14',
+    name: 'Tara',
+    code: 'A14',
+    gender: 'female',
+    defaults: {
+      jerseyColor: '#059669', // Emerald
+      shortsColor: '#1E293B',
+      shoeColor: '#34D399',
+      skinColor: '#DFAC96',
+      hairColor: '#292524',
+      bibNumber: '114',
+      bibColor: '#FFFFFF',
+      hasVisor: true,
+    },
+  },
 };
 
+export const VALID_AVATAR_IDS = Object.keys(AVATAR_ARCHETYPES);
+
 /**
- * Deterministically resolves the base avatar archetype for any participant
+ * Deterministically resolves a valid base avatar archetype (runner_01..runner_14).
+ * Invalid or legacy IDs (e.g. runner_00 / Running.fbx) are deterministically reassigned.
  */
-export function getAvatarArchetype(avatarId?: string, participantId?: number | string): AvatarArchetype {
+export function getAvatarArchetype(
+  avatarId?: string,
+  participantId?: number | string,
+  avatarSeed?: number | string
+): AvatarArchetype {
   if (avatarId && AVATAR_ARCHETYPES[avatarId]) {
     return AVATAR_ARCHETYPES[avatarId];
   }
-  const idNum = typeof participantId === 'number' ? participantId : parseInt(String(participantId).replace(/\D/g, '') || '1', 10);
-  const keys = Object.keys(AVATAR_ARCHETYPES);
-  const index = Math.abs(idNum) % keys.length;
-  return AVATAR_ARCHETYPES[keys[index]];
+  const seedStr = `${participantId ?? 1}:${avatarSeed ?? 0}`;
+  let hash = 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash = (hash * 31 + seedStr.charCodeAt(i)) >>> 0;
+  }
+  const index = hash % VALID_AVATAR_IDS.length;
+  return AVATAR_ARCHETYPES[VALID_AVATAR_IDS[index]];
 }

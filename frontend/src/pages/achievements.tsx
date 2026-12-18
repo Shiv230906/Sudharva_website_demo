@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
-import { Header } from '../components/Header';
 import { marathonApi } from '../services/api';
 import { mockAchievementsData } from '../mock/marathonData';
 import { AchievementsResponse } from '../types';
@@ -10,7 +9,9 @@ import {
 } from 'lucide-react';
 
 export default function AchievementsPage() {
-  const [data, setData] = useState<AchievementsResponse>(mockAchievementsData);
+  const [data, setData] = useState<AchievementsResponse>(
+    () => marathonApi.getCachedAchievementsSync('SUD-2027-01') || mockAchievementsData
+  );
 
   useEffect(() => {
     marathonApi.getAchievements('SUD-2027-01').then((res) => {
@@ -31,12 +32,10 @@ export default function AchievementsPage() {
   ];
 
   return (
-    <div className="min-h-screen text-slate-800 flex flex-col">
+    <>
       <Head>
         <title>SUDHARVA MARATHON 2027 - Achievements & Milestones</title>
       </Head>
-
-      <Header />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
@@ -306,6 +305,6 @@ export default function AchievementsPage() {
         </div>
 
       </main>
-    </div>
+    </>
   );
 }

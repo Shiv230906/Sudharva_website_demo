@@ -60,16 +60,16 @@ class Command(BaseCommand):
         # 4. 10 Sample Participants as requested:
         # Rahul, Arjun, Neha, Kavya, Meera, Dev, Isha, Rohan, Ananya, Vikram
         participants_data = [
-            {"name": "Rahul", "bib": "SUD-2027-01", "email": "rahul@example.com", "cat": cat_10k, "color": "#EC4899", "gender": "male", "city": "Bengaluru", "is_logged": True, "contributions": [12500, 15000, 10500, 7000]}, # 45,000 -> 9,000 steps (90%)
-            {"name": "Arjun", "bib": "SUD-2027-02", "email": "arjun@example.com", "cat": cat_10k, "color": "#8B5CF6", "gender": "male", "city": "Mumbai", "is_logged": False, "contributions": [20000, 18000, 11000]}, # 49,000 -> 9,800 steps (98%)
-            {"name": "Neha", "bib": "SUD-2027-03", "email": "neha@example.com", "cat": cat_10k, "color": "#3B82F6", "gender": "female", "city": "Delhi", "is_logged": False, "contributions": [22000, 15000, 10000]}, # 47,000 -> 9,400 steps (94%)
-            {"name": "Kavya", "bib": "SUD-2027-04", "email": "kavya@example.com", "cat": cat_10k, "color": "#10B981", "gender": "female", "city": "Chennai", "is_logged": False, "contributions": [15000, 12000, 13000]}, # 40,000 -> 8,000 steps (80%)
-            {"name": "Meera", "bib": "SUD-2027-05", "email": "meera@example.com", "cat": cat_5k, "color": "#F43F5E", "gender": "female", "city": "Pune", "is_logged": False, "contributions": [12000, 8000]}, # 20,000 -> 4,000 steps (80%)
-            {"name": "Dev", "bib": "SUD-2027-06", "email": "dev@example.com", "cat": cat_10k, "color": "#6366F1", "gender": "male", "city": "Hyderabad", "is_logged": False, "contributions": [18000, 15000]}, # 33,000 -> 6,600 steps (66%)
-            {"name": "Isha", "bib": "SUD-2027-07", "email": "isha@example.com", "cat": cat_21k, "color": "#06B6D4", "gender": "female", "city": "Kolkata", "is_logged": False, "contributions": [35000, 25000, 15000]}, # 75,000 -> 15,000 steps (71.4%)
-            {"name": "Rohan", "bib": "SUD-2027-08", "email": "rohan@example.com", "cat": cat_5k, "color": "#A855F7", "gender": "male", "city": "Jaipur", "is_logged": False, "contributions": [15000, 10000]}, # 25,000 -> 5,000 steps (100%)
-            {"name": "Ananya", "bib": "SUD-2027-09", "email": "ananya@example.com", "cat": cat_10k, "color": "#14B8A6", "gender": "female", "city": "Ahmedabad", "is_logged": False, "contributions": [14000, 10000, 8000]}, # 32,000 -> 6,400 steps (64%)
-            {"name": "Vikram", "bib": "SUD-2027-10", "email": "vikram@example.com", "cat": cat_21k, "color": "#F59E0B", "gender": "male", "city": "Chandigarh", "is_logged": False, "contributions": [45000, 30000]}, # 75,000 -> 15,000 steps (71.4%)
+            {"name": "Rahul", "bib": "SUD-2027-01", "email": "rahul@example.com", "cat": cat_10k, "color": "#E11D48", "avatar_id": "runner_01", "avatar_seed": "100", "gender": "male", "city": "Bengaluru", "is_logged": True, "contributions": [12500, 15000, 10500, 7000]}, # 45,000 -> 9,000 steps (90%)
+            {"name": "Arjun", "bib": "SUD-2027-02", "email": "arjun@example.com", "cat": cat_10k, "color": "#2563EB", "avatar_id": "runner_11", "avatar_seed": "101", "gender": "male", "city": "Mumbai", "is_logged": False, "contributions": [20000, 18000, 11000]}, # 49,000 -> 9,800 steps (98%)
+            {"name": "Neha", "bib": "SUD-2027-03", "email": "neha@example.com", "cat": cat_10k, "color": "#EC4899", "avatar_id": "runner_02", "avatar_seed": "102", "gender": "female", "city": "Delhi", "is_logged": False, "contributions": [22000, 15000, 10000]}, # 47,000 -> 9,400 steps (94%)
+            {"name": "Kavya", "bib": "SUD-2027-04", "email": "kavya@example.com", "cat": cat_10k, "color": "#8B5CF6", "avatar_id": "runner_04", "avatar_seed": "104", "gender": "female", "city": "Chennai", "is_logged": False, "contributions": [15000, 12000, 13000]}, # 40,000 -> 8,000 steps (80%)
+            {"name": "Meera", "bib": "SUD-2027-05", "email": "meera@example.com", "cat": cat_5k, "color": "#EA580C", "avatar_id": "runner_07", "avatar_seed": "107", "gender": "female", "city": "Pune", "is_logged": False, "contributions": [12000, 8000]}, # 20,000 -> 4,000 steps (80%)
+            {"name": "Dev", "bib": "SUD-2027-06", "email": "dev@example.com", "cat": cat_10k, "color": "#EAB308", "avatar_id": "runner_03", "avatar_seed": "103", "gender": "male", "city": "Hyderabad", "is_logged": False, "contributions": [18000, 15000]}, # 33,000 -> 6,600 steps (66%)
+            {"name": "Isha", "bib": "SUD-2027-07", "email": "isha@example.com", "cat": cat_21k, "color": "#0D9488", "avatar_id": "runner_05", "avatar_seed": "105", "gender": "female", "city": "Kolkata", "is_logged": False, "contributions": [35000, 25000, 15000]}, # 75,000 -> 15,000 steps (71.4%)
+            {"name": "Rohan", "bib": "SUD-2027-08", "email": "rohan@example.com", "cat": cat_5k, "color": "#1D4ED8", "avatar_id": "runner_08", "avatar_seed": "108", "gender": "male", "city": "Jaipur", "is_logged": False, "contributions": [15000, 10000]}, # 25,000 -> 5,000 steps (100%)
+            {"name": "Ananya", "bib": "SUD-2027-09", "email": "ananya@example.com", "cat": cat_10k, "color": "#A78BFA", "avatar_id": "runner_09", "avatar_seed": "109", "gender": "female", "city": "Ahmedabad", "is_logged": False, "contributions": [14000, 10000, 8000]}, # 32,000 -> 6,400 steps (64%)
+            {"name": "Vikram", "bib": "SUD-2027-10", "email": "vikram@example.com", "cat": cat_21k, "color": "#991B1B", "avatar_id": "runner_06", "avatar_seed": "106", "gender": "male", "city": "Chandigarh", "is_logged": False, "contributions": [45000, 30000]}, # 75,000 -> 15,000 steps (71.4%)
         ]
 
         for p_info in participants_data:
@@ -79,6 +79,8 @@ class Command(BaseCommand):
                 email=p_info["email"],
                 category=p_info["cat"],
                 avatar_color=p_info["color"],
+                avatar_id=p_info["avatar_id"],
+                avatar_seed=p_info["avatar_seed"],
                 gender=p_info["gender"],
                 city=p_info["city"],
                 is_logged_in_user=p_info["is_logged"]

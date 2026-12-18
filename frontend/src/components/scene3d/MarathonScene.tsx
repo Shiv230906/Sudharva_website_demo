@@ -18,6 +18,12 @@ import {
 } from 'lucide-react';
 import { MarathonTrack } from './MarathonTrack';
 import { RunnerAvatar, AvatarLoadStatus } from './RunnerAvatar';
+import {
+  preloadFbxAvatar,
+  assignDistributedAvatars,
+  AssignedRunnerAvatar,
+  resolveValidAvatarId,
+} from './fbxAvatarManager';
 import { Track2DFallback } from './Track2DFallback';
 import { TrackLoadingPlaceholder } from './TrackLoadingPlaceholder';
 import { LeaderboardEntry } from '../../types';
@@ -25,12 +31,17 @@ import { LeaderboardEntry } from '../../types';
 // ---------------------------------------------------------------------------
 // Camera Constants & Types
 // ---------------------------------------------------------------------------
+export const VISIBLE_RUNNER_COUNT = 25;
+export const MOBILE_VISIBLE_RUNNER_COUNT = 15;
+
 const MIN_ZOOM_DISTANCE = 2.4;
 const MAX_ZOOM_DISTANCE = 44;
 const TRACK_START_Z = -58;
 const TRACK_FINISH_Z = 72;
 const TRACK_LENGTH = TRACK_FINISH_Z - TRACK_START_Z; // 130 m
 const ROAD_WIDTH = 24;
+const LANE_COUNT = 6;
+const MIN_SAME_LANE_Z_GAP = 3.6;
 
 export interface CameraGoal {
   active: boolean;
@@ -45,23 +56,118 @@ export interface CameraPreset {
   target: [number, number, number];
 }
 
+// Preserves user's camera zoom/orbit/focus across SPA navigation away and back
+let persistedSceneCamera: {
+  position: [number, number, number];
+  target: [number, number, number];
+  presetId: CameraPreset['id'];
+  focusedRunnerId: number | string | null;
+} | null = null;
+
 // ---------------------------------------------------------------------------
-// Helper: compute runner world X / Z coordinates consistently
+// Helper: deterministic collision-aware multi-lane track coordinates
 // ---------------------------------------------------------------------------
+export interface RunnerTrackLayout {
+  x: number;
+  z: number;
+  lane: number;
+  lateralOffset: number;
+}
+
+function stableHashNumber(value: string | number): number {
+  const str = String(value);
+  let hash = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
 function getRunnerLaneIndex(runner: LeaderboardEntry): number {
   if (runner.is_logged_in_user) return 2; // Highlighted user in central lane
   const laneSequence = [4, 1, 5, 0, 3, 1, 4, 5, 3, 0, 4, 1, 5, 3];
-  const index = Math.abs(runner.rank - 1) % laneSequence.length;
+  const seedHash = stableHashNumber(`${runner.id}:${runner.avatar_seed ?? ''}`);
+  const index = (seedHash + Math.abs(runner.rank)) % laneSequence.length;
   return laneSequence[index] ?? 1;
 }
 
 function getRunnerTrackCoords(runner: LeaderboardEntry): { x: number; z: number; lane: number } {
   const lane = getRunnerLaneIndex(runner);
-  const laneWidth = ROAD_WIDTH / 6;
-  const x = (lane - 2.5) * laneWidth;
+  const laneWidth = ROAD_WIDTH / LANE_COUNT;
+  const x = (lane - (LANE_COUNT - 1) / 2) * laneWidth;
   const pct = Math.min(100, Math.max(0, Number(runner.completion_percentage ?? 0)));
   const z = TRACK_START_Z + (pct / 100) * TRACK_LENGTH;
   return { x, z, lane };
+}
+
+/**
+ * Distributes all visible runners naturally across the 6 lanes:
+ * - Z strictly reflects backend completion_percentage (never randomized).
+ * - Avoids placing two runners inside the same lane within 3.6 m of each other.
+ * - Adds deterministic subtle lateral offset (±0.48 m) within each 4.0 m lane
+ *   so runners do not stand in rigid geometric rows or columns.
+ */
+function computeNaturalRunnerLayouts(
+  runners: LeaderboardEntry[]
+): Map<string | number, RunnerTrackLayout> {
+  const layoutMap = new Map<string | number, RunnerTrackLayout>();
+  const laneWidth = ROAD_WIDTH / LANE_COUNT;
+  const laneOccupiedZ: number[][] = Array.from({ length: LANE_COUNT }, () => []);
+
+  // Place logged-in user first so they anchor central lane 2 cleanly
+  const ordered = [...runners].sort((a, b) => {
+    if (a.is_logged_in_user !== b.is_logged_in_user) return a.is_logged_in_user ? -1 : 1;
+    return b.steps_earned - a.steps_earned || a.rank - b.rank;
+  });
+
+  for (const runner of ordered) {
+    const pct = Math.min(100, Math.max(0, Number(runner.completion_percentage ?? 0)));
+    const z = TRACK_START_Z + (pct / 100) * TRACK_LENGTH;
+    const hash = stableHashNumber(`${runner.id}:${runner.avatar_seed ?? runner.bib_number}`);
+    const preferredLane = getRunnerLaneIndex(runner);
+
+    // Deterministic candidate lane probe order starting from preferredLane
+    const candidates: number[] = runner.is_logged_in_user
+      ? [2, 3, 1, 4, 0, 5]
+      : Array.from({ length: LANE_COUNT }, (_, step) => {
+          const stride = (hash % 2 === 0 ? 1 : -1) * step;
+          return ((preferredLane + stride) % LANE_COUNT + LANE_COUNT) % LANE_COUNT;
+        });
+
+    let chosenLane = candidates[0];
+    let bestMinDist = -1;
+
+    for (const lane of candidates) {
+      const existingZ = laneOccupiedZ[lane];
+      const minDist =
+        existingZ.length === 0
+          ? Infinity
+          : Math.min(...existingZ.map((oz) => Math.abs(oz - z)));
+
+      if (minDist >= MIN_SAME_LANE_Z_GAP) {
+        chosenLane = lane;
+        break;
+      }
+      if (minDist > bestMinDist) {
+        bestMinDist = minDist;
+        chosenLane = lane;
+      }
+    }
+
+    laneOccupiedZ[chosenLane].push(z);
+
+    // Subtle deterministic lateral jitter (±0.48 m inside 4.0 m lane)
+    const rawOffset = runner.is_logged_in_user
+      ? 0
+      : (((hash >> 4) % 100) / 99 - 0.5) * 0.96;
+    const lateralOffset = Number(rawOffset.toFixed(2));
+    const x = (chosenLane - (LANE_COUNT - 1) / 2) * laneWidth + lateralOffset;
+
+    layoutMap.set(runner.id, { x, z, lane: chosenLane, lateralOffset });
+  }
+
+  return layoutMap;
 }
 
 // ---------------------------------------------------------------------------
@@ -103,13 +209,13 @@ const CameraController: React.FC<CameraControllerProps> = ({
 
     // Only animate camera when an explicit preset / focus / zoom button triggered a goal
     if (goalRef.current.active) {
-      const alpha = 1 - Math.exp(-6.5 * clampedDelta);
+      const alpha = 1 - Math.exp(-9.0 * clampedDelta);
       camera.position.lerp(goalRef.current.position, alpha);
       controls.target.lerp(goalRef.current.target, alpha);
 
       const posDist = camera.position.distanceTo(goalRef.current.position);
       const tgtDist = controls.target.distanceTo(goalRef.current.target);
-      if (posDist < 0.05 && tgtDist < 0.05) {
+      if (posDist < 0.06 && tgtDist < 0.06) {
         camera.position.copy(goalRef.current.position);
         controls.target.copy(goalRef.current.target);
         goalRef.current.active = false;
@@ -127,8 +233,141 @@ const CameraController: React.FC<CameraControllerProps> = ({
     }
   });
 
+  // Save current camera position & target when unmounting (e.g. navigating to Leaderboard)
+  useEffect(() => {
+    return () => {
+      const controls = controlsRef.current;
+      if (controls) {
+        persistedSceneCamera = {
+          position: [camera.position.x, camera.position.y, camera.position.z],
+          target: [controls.target.x, controls.target.y, controls.target.z],
+          presetId: persistedSceneCamera?.presetId ?? 'race',
+          focusedRunnerId: persistedSceneCamera?.focusedRunnerId ?? null,
+        };
+      }
+    };
+  }, [camera, controlsRef]);
+
   return null;
 };
+
+// ---------------------------------------------------------------------------
+// Memoized SceneWorld so UI overlay state updates never re-reconcile Canvas children
+// ---------------------------------------------------------------------------
+interface SceneWorldProps {
+  cameraRef: React.MutableRefObject<THREE.PerspectiveCamera | null>;
+  controlsRef: React.RefObject<OrbitControlsImpl>;
+  cameraGoalRef: React.MutableRefObject<CameraGoal>;
+  initialPosition: [number, number, number];
+  initialTarget: [number, number, number];
+  displayRunners: LeaderboardEntry[];
+  distributedAvatars: Map<string | number, AssignedRunnerAvatar>;
+  runnerLayouts: Map<string | number, RunnerTrackLayout>;
+  currentUserRank: number;
+  focusedRunnerId: number | string | null;
+  onOrbitStart: () => void;
+  onOrbitEnd: () => void;
+  onAvatarLoadStatus: (id: number | string, status: AvatarLoadStatus) => void;
+}
+
+const SceneWorld: React.FC<SceneWorldProps> = React.memo(({
+  cameraRef,
+  controlsRef,
+  cameraGoalRef,
+  initialPosition,
+  initialTarget,
+  displayRunners,
+  distributedAvatars,
+  runnerLayouts,
+  currentUserRank,
+  focusedRunnerId,
+  onOrbitStart,
+  onOrbitEnd,
+  onAvatarLoadStatus,
+}) => {
+  return (
+    <>
+      <color attach="background" args={['#EEF2F6']} />
+      <fog attach="fog" args={['#E2E8F0', 55, 135]} />
+
+      <hemisphereLight args={['#FFFFFF', '#94A3B8', 1.15]} />
+      <directionalLight position={[-15, 28, -25]} intensity={1.45} color="#FFFBF5" />
+      <directionalLight position={[14, 16, 40]} intensity={0.95} color="#E0F2FE" />
+      <directionalLight position={[0, 12, -45]} intensity={0.65} color="#FFE4E6" />
+
+      <PerspectiveCamera
+        ref={cameraRef}
+        makeDefault
+        position={initialPosition}
+        fov={52}
+        near={0.4}
+        far={260}
+      />
+
+      <CameraController
+        goalRef={cameraGoalRef}
+        controlsRef={controlsRef}
+        initialPosition={initialPosition}
+        initialTarget={initialTarget}
+      />
+
+      <OrbitControls
+        ref={controlsRef}
+        onStart={onOrbitStart}
+        onEnd={onOrbitEnd}
+        maxPolarAngle={Math.PI / 2.12}
+        minPolarAngle={Math.PI / 14}
+        minDistance={MIN_ZOOM_DISTANCE}
+        maxDistance={MAX_ZOOM_DISTANCE}
+        enableDamping
+        dampingFactor={0.08}
+        enableZoom={true}
+        zoomSpeed={0.95}
+        enablePan={true}
+        panSpeed={0.85}
+        screenSpacePanning={false}
+      />
+
+      <MarathonTrack />
+
+      {displayRunners.map((runner) => {
+        const layout = runnerLayouts.get(runner.id) ?? {
+          ...getRunnerTrackCoords(runner),
+          lateralOffset: 0,
+        };
+        const assigned = distributedAvatars.get(runner.id);
+        const rankDelta = Math.abs(runner.rank - currentUserRank);
+        const priority = runner.is_logged_in_user
+          ? 100
+          : focusedRunnerId === runner.id
+            ? 85
+            : Math.max(10, 72 - rankDelta * 3);
+        return (
+          <RunnerAvatar
+            key={runner.id}
+            participantId={runner.id}
+            avatarId={assigned?.validAvatarId ?? runner.avatar_id}
+            avatarSeed={runner.avatar_seed}
+            appearanceConfiguration={runner.appearance_configuration}
+            participantName={runner.name}
+            participantRank={runner.rank}
+            earnedSteps={runner.steps_earned}
+            progressPercent={Number(runner.completion_percentage)}
+            laneIndex={layout.lane}
+            totalLanes={LANE_COUNT}
+            lateralOffset={layout.lateralOffset}
+            variantIndex={assigned?.variantIndex ?? 0}
+            loadPriority={priority}
+            isCurrentParticipant={runner.is_logged_in_user}
+            isFocusedParticipant={focusedRunnerId === runner.id}
+            onLoadStatusChange={onAvatarLoadStatus}
+          />
+        );
+      })}
+    </>
+  );
+});
+SceneWorld.displayName = 'SceneWorld';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -138,6 +377,7 @@ interface MarathonSceneProps {
   selectedBib?: string;
   runnersAheadCount?: number;
   runnersBehindCount?: number;
+  visibleRunnerCount?: number;
   desktopMaxAhead?: number;
   desktopMaxBehind?: number;
   mobileMaxAhead?: number;
@@ -152,16 +392,21 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
   selectedBib,
   runnersAheadCount,
   runnersBehindCount,
-  desktopMaxAhead = 10,
-  desktopMaxBehind = 10,
-  mobileMaxAhead = 5,
-  mobileMaxBehind = 5,
+  visibleRunnerCount,
+  desktopMaxAhead = 12,
+  desktopMaxBehind = 12,
+  mobileMaxAhead = 7,
+  mobileMaxBehind = 7,
 }) => {
   const [hasWebGLError, setHasWebGLError] = useState(false);
   const [isReady, setIsReady] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
-  const [activePresetId, setActivePresetId] = useState<CameraPreset['id']>('race');
-  const [focusedRunnerId, setFocusedRunnerId] = useState<number | string | null>(null);
+  const [activePresetId, setActivePresetId] = useState<CameraPreset['id']>(
+    persistedSceneCamera?.presetId ?? 'race'
+  );
+  const [focusedRunnerId, setFocusedRunnerId] = useState<number | string | null>(
+    persistedSceneCamera?.focusedRunnerId ?? null
+  );
   const [isRunnerListOpen, setIsRunnerListOpen] = useState(false);
   const [loadMap, setLoadMap] = useState<Record<string, AvatarLoadStatus>>({});
 
@@ -200,6 +445,18 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
     );
   }, [participants, selectedBib]);
 
+  // Early preload for the logged-in runner so the 3D scene unlocks immediately
+  useEffect(() => {
+    if (currentUser) {
+      const validId = resolveValidAvatarId(
+        currentUser.avatar_id,
+        currentUser.id,
+        currentUser.avatar_seed
+      );
+      preloadFbxAvatar(validId, currentUser.id, 100);
+    }
+  }, [currentUser?.id, currentUser?.avatar_id, currentUser?.avatar_seed]);
+
   // Currently inspected / focused runner (defaults to currentUser until user picks someone else)
   const inspectedRunner = useMemo(() => {
     if (focusedRunnerId !== null) {
@@ -209,27 +466,40 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
     return currentUser;
   }, [participants, focusedRunnerId, currentUser]);
 
-  // Nearby participant window around current user (+ include inspectedRunner if selected from afar)
+  // Nearby participant window: up to VISIBLE_RUNNER_COUNT (25 on desktop: 12 ahead + user + 12 behind)
+  // Gracefully tops up from opposite side near rank edges without inventing fake participants
   const displayRunners = useMemo(() => {
+    const targetTotal = visibleRunnerCount ?? (isMobile ? MOBILE_VISIBLE_RUNNER_COUNT : VISIBLE_RUNNER_COUNT);
     const maxAhead = isMobile ? mobileMaxAhead : desktopMaxAhead;
     const maxBehind = isMobile ? mobileMaxBehind : desktopMaxBehind;
 
     if (!currentUser) {
-      return participants.slice(0, isMobile ? 11 : 21);
+      return participants.slice(0, targetTotal);
     }
 
     const currentRank = currentUser.rank;
-    const aheadRunners = participants
+    const allAhead = participants
       .filter((p) => p.id !== currentUser.id && p.rank < currentRank)
-      .sort((a, b) => b.rank - a.rank)
-      .slice(0, maxAhead);
+      .sort((a, b) => b.rank - a.rank);
 
-    const behindRunners = participants
+    const allBehind = participants
       .filter((p) => p.id !== currentUser.id && p.rank > currentRank)
-      .sort((a, b) => a.rank - b.rank)
-      .slice(0, maxBehind);
+      .sort((a, b) => a.rank - b.rank);
 
-    const baseList = [...aheadRunners, currentUser, ...behindRunners];
+    let aheadRunners = allAhead.slice(0, maxAhead);
+    let behindRunners = allBehind.slice(0, maxBehind);
+
+    // Near top or bottom of rankings, fill remaining visible slots from available participants
+    const deficit = Math.max(0, targetTotal - (aheadRunners.length + 1 + behindRunners.length));
+    if (deficit > 0) {
+      if (aheadRunners.length < maxAhead && allBehind.length > behindRunners.length) {
+        behindRunners = allBehind.slice(0, behindRunners.length + deficit);
+      } else if (behindRunners.length < maxBehind && allAhead.length > aheadRunners.length) {
+        aheadRunners = allAhead.slice(0, aheadRunners.length + deficit);
+      }
+    }
+
+    const baseList = [...aheadRunners, currentUser, ...behindRunners].slice(0, targetTotal);
 
     if (inspectedRunner && !baseList.some((r) => r.id === inspectedRunner.id)) {
       baseList.push(inspectedRunner);
@@ -241,11 +511,24 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
     currentUser,
     inspectedRunner,
     isMobile,
+    visibleRunnerCount,
     desktopMaxAhead,
     desktopMaxBehind,
     mobileMaxAhead,
     mobileMaxBehind,
   ]);
+
+  // Distribute all 14 valid humanoid FBX models before reusing any
+  const distributedAvatars = useMemo(
+    () => assignDistributedAvatars(displayRunners),
+    [displayRunners]
+  );
+
+  // Collision-aware multi-lane positions
+  const runnerLayouts = useMemo(
+    () => computeNaturalRunnerLayouts(displayRunners),
+    [displayRunners]
+  );
 
   // Track loading readiness across visible runners
   const handleAvatarLoadStatus = useCallback(
@@ -266,47 +549,64 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
       const st = loadMap[String(r.id)];
       if (st === 'ready' || st === 'error') settled++;
     }
+    const currentStatus = currentUser ? loadMap[String(currentUser.id)] : undefined;
+    const isCurrentUserSettled = currentUser
+      ? currentStatus === 'ready' || currentStatus === 'error'
+      : settled > 0;
+
     return {
       total,
       settled,
-      isInitializing: total > 0 && settled < total,
+      isCurrentUserPending: total > 0 && !isCurrentUserSettled,
+      isSyncingCompetitors: isCurrentUserSettled && settled < total,
     };
-  }, [displayRunners, loadMap]);
+  }, [displayRunners, loadMap, currentUser]);
 
   // Helper to build camera presets around any target runner
-  const buildPresetsForRunner = useCallback((runner: LeaderboardEntry | undefined): CameraPreset[] => {
-    const coords = runner ? getRunnerTrackCoords(runner) : { x: 0, z: 7, lane: 2 };
-    const { x, z } = coords;
-    return [
-      {
-        id: 'race',
-        label: 'Race View',
-        position: [x * 0.45, 4.4, z - 9.5],
-        target: [x * 0.35, 1.35, z + 5.0],
-      },
-      {
-        id: 'front',
-        label: 'Front',
-        position: [x * 0.4, 2.4, z + 8.0],
-        target: [x, 1.35, z],
-      },
-      {
-        id: 'side',
-        label: 'Side',
-        position: [x + 11.5, 2.8, z],
-        target: [x, 1.3, z],
-      },
-      {
-        id: 'top',
-        label: 'Top',
-        position: [x, 22.5, z + 1.5],
-        target: [x, 0.9, z + 1.5],
-      },
-    ];
-  }, []);
+  const buildPresetsForRunner = useCallback(
+    (runner: LeaderboardEntry | undefined): CameraPreset[] => {
+      const coords = runner
+        ? runnerLayouts.get(runner.id) ?? getRunnerTrackCoords(runner)
+        : { x: 0, z: 7, lane: 2 };
+      const { x, z } = coords;
+      return [
+        {
+          id: 'race',
+          label: 'Race View',
+          position: [x * 0.45, 4.7, z - 10.0],
+          target: [x * 0.35, 1.5, z + 5.0],
+        },
+        {
+          id: 'front',
+          label: 'Front',
+          position: [x * 0.4, 2.6, z + 8.5],
+          target: [x, 1.5, z],
+        },
+        {
+          id: 'side',
+          label: 'Side',
+          position: [x + 12.0, 3.0, z],
+          target: [x, 1.45, z],
+        },
+        {
+          id: 'top',
+          label: 'Top',
+          position: [x, 23.0, z + 1.5],
+          target: [x, 0.9, z + 1.5],
+        },
+      ];
+    },
+    [runnerLayouts]
+  );
 
-  // Compute initial Race View coordinates once around currentUser
+  // Compute initial pose (restores previous camera pose across SPA route changes if saved)
   const initialPose = useMemo(() => {
+    if (persistedSceneCamera) {
+      return {
+        position: persistedSceneCamera.position,
+        target: persistedSceneCamera.target,
+      };
+    }
     const presets = buildPresetsForRunner(currentUser);
     return presets[0];
     // Intentionally locked to mount-time target so subsequent state updates NEVER reset zoom
@@ -328,8 +628,14 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
       cameraGoalRef.current.position.set(...chosen.position);
       cameraGoalRef.current.target.set(...chosen.target);
       cameraGoalRef.current.active = true;
+      persistedSceneCamera = {
+        position: chosen.position,
+        target: chosen.target,
+        presetId,
+        focusedRunnerId,
+      };
     },
-    [buildPresetsForRunner, inspectedRunner]
+    [buildPresetsForRunner, inspectedRunner, focusedRunnerId]
   );
 
   // Focus camera smoothly on a chosen participant from the scrollable list
@@ -341,6 +647,12 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
       cameraGoalRef.current.position.set(...chosen.position);
       cameraGoalRef.current.target.set(...chosen.target);
       cameraGoalRef.current.active = true;
+      persistedSceneCamera = {
+        position: chosen.position,
+        target: chosen.target,
+        presetId: activePresetId,
+        focusedRunnerId: runner.id,
+      };
     },
     [buildPresetsForRunner, activePresetId]
   );
@@ -354,6 +666,12 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
     cameraGoalRef.current.position.set(...racePreset.position);
     cameraGoalRef.current.target.set(...racePreset.target);
     cameraGoalRef.current.active = true;
+    persistedSceneCamera = {
+      position: racePreset.position,
+      target: racePreset.target,
+      presetId: 'race',
+      focusedRunnerId: null,
+    };
   }, [buildPresetsForRunner, currentUser]);
 
   // Persistent Zoom In (+) / Zoom Out (-) button actions
@@ -418,6 +736,19 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
     cameraGoalRef.current.active = false;
   }, []);
 
+  // Persist user's manual zoom/orbit pose silently without re-rendering
+  const handleOrbitEnd = useCallback(() => {
+    const cam = cameraRef.current;
+    const ctrl = controlsRef.current;
+    if (!cam || !ctrl) return;
+    persistedSceneCamera = {
+      position: [cam.position.x, cam.position.y, cam.position.z],
+      target: [ctrl.target.x, ctrl.target.y, ctrl.target.z],
+      presetId: activePresetId,
+      focusedRunnerId,
+    };
+  }, [activePresetId, focusedRunnerId]);
+
   const aheadBadge = runnersAheadCount ?? 34;
   const behindBadge = runnersBehindCount ?? 80;
 
@@ -446,12 +777,21 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
       {/* ---------------------------------------------------------------- */}
       <div className="absolute top-3.5 left-3.5 z-20 flex flex-wrap items-center gap-2 pointer-events-none">
         <div className="flex items-center space-x-2 px-3 py-1.5 rounded-xl bg-white/95 backdrop-blur-md border border-slate-200 shadow-sm text-xs font-bold text-slate-700">
-          <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping" />
+          <span className="w-2.5 h-2.5 rounded-full bg-rose-500" />
           <span>Live 3D Virtual Marathon</span>
           <span className="text-[11px] text-slate-400 hidden sm:inline font-normal">
             ({displayRunners.length} on track · Scroll to zoom)
           </span>
         </div>
+
+        {loadingStats.isSyncingCompetitors && (
+          <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-xl bg-white/95 backdrop-blur-md border border-slate-200 shadow-sm text-[11px] font-semibold text-slate-600">
+            <span className="w-3 h-3 rounded-full border-2 border-rose-500 border-t-transparent animate-spin" />
+            <span>
+              Syncing runners ({loadingStats.settled}/{loadingStats.total})
+            </span>
+          </div>
+        )}
 
         {focusedRunnerId !== null && inspectedRunner && (
           <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-xl bg-blue-600 text-white shadow-sm text-[11px] font-bold pointer-events-auto">
@@ -717,18 +1057,18 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
       </div>
 
       {/* ---------------------------------------------------------------- */}
-      {/* AVATAR INITIALIZATION LOADING OVERLAY (Never renders mannequins)  */}
+      {/* NON-BLOCKING VEIL: Only while priority current user initializes   */}
       {/* ---------------------------------------------------------------- */}
-      {isReady && loadingStats.isInitializing && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-900/35 backdrop-blur-[2px] pointer-events-none">
+      {isReady && loadingStats.isCurrentUserPending && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-900/30 backdrop-blur-[2px] pointer-events-none">
           <div className="px-5 py-3.5 rounded-2xl bg-white/95 shadow-lg border border-slate-200 flex items-center space-x-3">
             <div className="w-5 h-5 rounded-full border-2 border-rose-500 border-t-transparent animate-spin" />
             <div>
               <div className="text-xs font-extrabold text-slate-800">
-                Initializing 3D Marathon Avatars
+                Preparing Your Marathon Avatar
               </div>
               <div className="text-[11px] text-slate-500">
-                Loaded {loadingStats.settled} of {loadingStats.total} runners…
+                Nearby runners will stream progressively ({loadingStats.settled}/{loadingStats.total})…
               </div>
             </div>
           </div>
@@ -759,78 +1099,25 @@ export const MarathonScene: React.FC<MarathonSceneProps> = ({
               console.warn('[MarathonScene] WebGL context lost — switching to safe fallback.');
               setHasWebGLError(true);
             };
-            dom.addEventListener('webglcontextlost', onLost, false);
+            dom.addEventListener('webglcontextlost', onLost, { once: true });
           }}
           onError={() => setHasWebGLError(true)}
         >
-          {/* Bright Clean Stadium Atmosphere */}
-          <color attach="background" args={['#EEF2F6']} />
-          <fog attach="fog" args={['#E2E8F0', 55, 135]} />
-
-          {/* Balanced High-Visibility Lighting (Keeps dark outfits crisp on grey road) */}
-          <hemisphereLight args={['#FFFFFF', '#94A3B8', 1.15]} />
-          <directionalLight position={[-15, 28, -25]} intensity={1.45} color="#FFFBF5" />
-          <directionalLight position={[14, 16, 40]} intensity={0.95} color="#E0F2FE" />
-          <directionalLight position={[0, 12, -45]} intensity={0.65} color="#FFE4E6" />
-
-          {/* Camera Initialized Once (Zoom/Orbit never reset on re-renders) */}
-          <PerspectiveCamera
-            ref={cameraRef}
-            makeDefault
-            position={initialPose.position}
-            fov={52}
-            near={0.4}
-            far={260}
-          />
-
-          <CameraController
-            goalRef={cameraGoalRef}
+          <SceneWorld
+            cameraRef={cameraRef}
             controlsRef={controlsRef}
+            cameraGoalRef={cameraGoalRef}
             initialPosition={initialPose.position}
             initialTarget={initialPose.target}
+            displayRunners={displayRunners}
+            distributedAvatars={distributedAvatars}
+            runnerLayouts={runnerLayouts}
+            currentUserRank={currentUser?.rank ?? 14}
+            focusedRunnerId={focusedRunnerId}
+            onOrbitStart={handleOrbitStart}
+            onOrbitEnd={handleOrbitEnd}
+            onAvatarLoadStatus={handleAvatarLoadStatus}
           />
-
-          <OrbitControls
-            ref={controlsRef}
-            onStart={handleOrbitStart}
-            maxPolarAngle={Math.PI / 2.12}
-            minPolarAngle={Math.PI / 14}
-            minDistance={MIN_ZOOM_DISTANCE}
-            maxDistance={MAX_ZOOM_DISTANCE}
-            enableDamping
-            dampingFactor={0.07}
-            enableZoom={true}
-            zoomSpeed={0.95}
-            enablePan={true}
-            panSpeed={0.85}
-            screenSpacePanning={false}
-          />
-
-          {/* Track */}
-          <MarathonTrack />
-
-          {/* Participants */}
-          {displayRunners.map((runner) => {
-            const { lane } = getRunnerTrackCoords(runner);
-            return (
-              <RunnerAvatar
-                key={runner.id}
-                participantId={runner.id}
-                avatarId={runner.avatar_id}
-                avatarSeed={runner.avatar_seed}
-                appearanceConfiguration={runner.appearance_configuration}
-                participantName={runner.name}
-                participantRank={runner.rank}
-                earnedSteps={runner.steps_earned}
-                progressPercent={Number(runner.completion_percentage)}
-                laneIndex={lane}
-                totalLanes={6}
-                isCurrentParticipant={runner.is_logged_in_user}
-                isFocusedParticipant={focusedRunnerId === runner.id}
-                onLoadStatusChange={handleAvatarLoadStatus}
-              />
-            );
-          })}
         </Canvas>
       )}
     </div>

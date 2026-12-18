@@ -14,16 +14,22 @@ frontend/build/
 dist/
 build/
 
-# Python cache & artifacts
+# Python & SQLite local artifacts
 __pycache__/
 *.py[cod]
 *$py.class
 backend/**/__pycache__/
+backend/db.sqlite3
+*.sqlite3
 
 # Environment & Local files
+.env
+backend/.env
+frontend/.env
 .env*.local
 .vercel
 *.tsbuildinfo
+*.zip
 
 # Operating System Files
 .DS_Store

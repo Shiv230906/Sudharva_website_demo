@@ -8,6 +8,9 @@ export interface Category {
 
 export interface StepProgress {
   id: number;
+  eligible_net_contributions_paise?: number;
+  remaining_paise?: number;
+  conversion_rate_paise?: number;
   total_eligible_contributions: string | number;
   steps_earned: number;
   completion_percentage: string | number;
@@ -88,6 +91,7 @@ export interface DashboardOverviewData {
   nearby_runners: LeaderboardEntry[];
   runners_ahead_count?: number;
   runners_behind_count?: number;
+  pending_contributions_rupees?: number;
   next_achievement: {
     title: string;
     required_percentage: number;

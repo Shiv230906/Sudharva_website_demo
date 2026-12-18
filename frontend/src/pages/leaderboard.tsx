@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import Head from 'next/head';
-import { Header } from '../components/Header';
 import { marathonApi } from '../services/api';
 import { mockLeaderboardData } from '../mock/marathonData';
 import { LeaderboardResponse } from '../types';
@@ -10,11 +9,13 @@ import {
 } from 'lucide-react';
 
 export default function LeaderboardPage() {
-  const [data, setData] = useState<LeaderboardResponse>(mockLeaderboardData);
+  const [data, setData] = useState<LeaderboardResponse>(
+    () => marathonApi.getCachedLeaderboardSync('all', '', 1) || mockLeaderboardData
+  );
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [, setLoading] = useState<boolean>(true);
+  const [, setLoading] = useState<boolean>(false);
 
   const fetchLeaderboard = async (category: string, search: string, page: number) => {
     setLoading(true);
@@ -35,12 +36,10 @@ export default function LeaderboardPage() {
   ];
 
   return (
-    <div className="min-h-screen text-slate-800 flex flex-col">
+    <>
       <Head>
         <title>SUDHARVA MARATHON 2027 - Live Standings & Leaderboard</title>
       </Head>
-
-      <Header />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
@@ -389,6 +388,6 @@ export default function LeaderboardPage() {
         )}
 
       </main>
-    </div>
+    </>
   );
 }

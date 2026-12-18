@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
 import Head from 'next/head';
 import Link from 'next/link';
-import { Header } from '../components/Header';
 import { NotificationBanner } from '../components/NotificationBanner';
 import { TrackLoadingPlaceholder } from '../components/scene3d/TrackLoadingPlaceholder';
 import { marathonApi } from '../services/api';
@@ -19,7 +18,7 @@ const MarathonScene = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-full h-[400px] rounded-3xl overflow-hidden clean-card border border-slate-200 shadow-md">
+      <div className="w-full h-[500px] sm:h-[550px] rounded-3xl overflow-hidden clean-card border border-slate-200 shadow-md">
         <TrackLoadingPlaceholder />
       </div>
     ),
@@ -27,16 +26,40 @@ const MarathonScene = dynamic(
 );
 
 export default function OverviewPage() {
-  const [data, setData] = useState<DashboardOverviewData>(mockOverviewData);
+  const [data, setData] = useState<DashboardOverviewData>(
+    () => marathonApi.getCachedOverviewSync('SUD-2027-01') || mockOverviewData
+  );
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [contributionSuccess, setContributionSuccess] = useState<string | null>(null);
 
   useEffect(() => {
-    marathonApi.getDashboardOverview('SUD-2027-01').then((res) => {
-      if (res) {
-        setData(res);
+    let active = true;
+    const syncOverview = (force = false) => {
+      marathonApi.getDashboardOverview('SUD-2027-01', force).then((res) => {
+        if (active && res) {
+          setData(res);
+        }
+      });
+    };
+    syncOverview(false);
+
+    if (marathonApi.isMockMode()) {
+      return () => {
+        active = false;
+      };
+    }
+
+    // Periodic background refresh for live verified payment updates
+    const interval = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        syncOverview(true);
       }
-    });
+    }, 12000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
   }, []);
 
   const handleQuickContribute = async (amount: number) => {
@@ -44,24 +67,55 @@ export default function OverviewPage() {
     setIsSubmitting(true);
     setContributionSuccess(null);
 
-    await marathonApi.recordContribution(
+    const result = await marathonApi.recordContribution(
       data.participant.bib_number,
       amount,
       'Priya Sharma',
       'Keep running strong, Rahul!'
     );
 
-    const refreshed = await marathonApi.getDashboardOverview(data.participant.bib_number);
+    const refreshed = await marathonApi.getDashboardOverview(data.participant.bib_number, true);
     setData(refreshed);
     setIsSubmitting(false);
-    setContributionSuccess(`₹${amount.toLocaleString()} received! Added ${Math.floor(amount / 5)} steps.`);
-    setTimeout(() => setContributionSuccess(null), 4000);
+    setContributionSuccess(
+      result?.status === 'PENDING'
+        ? `Order initiated for ₹${amount.toLocaleString()} — awaiting payment gateway webhook verification.`
+        : result?.message || `₹${amount.toLocaleString()} simulation processed.`
+    );
+    setTimeout(() => setContributionSuccess(null), 5000);
   };
 
-  const { participant, nearby_runners } = data;
+  const { participant, nearby_runners, next_achievement, community_stats } = data;
   const stepsTarget = participant.category.target_steps || 10000;
   const stepsEarned = participant.step_progress.steps_earned;
-  const completionPct = Number(participant.step_progress.completion_percentage);
+  const stepsRemaining = Math.max(0, stepsTarget - stepsEarned);
+  const completionPct = Math.min(100, Math.max(0, Number(participant.step_progress.completion_percentage)));
+  const eligibleRupees = Number(participant.step_progress.total_eligible_contributions || 0);
+  const conversionRatePaise = participant.step_progress.conversion_rate_paise ?? 500;
+  const remainderPaise = participant.step_progress.remaining_paise ?? Math.round((eligibleRupees * 100) % conversionRatePaise);
+  const remainderTowardNextStep = Number((remainderPaise / 100).toFixed(2));
+  const pendingRupees = data.pending_contributions_rupees ?? 200;
+  const nextMilestoneTargetSteps = Math.max(1, Math.round((next_achievement.required_percentage / 100) * stepsTarget));
+  const stepsToNextMilestone = Math.max(0, nextMilestoneTargetSteps - stepsEarned);
+  const milestonePct = Math.min(100, Math.round((stepsEarned / nextMilestoneTargetSteps) * 100));
+
+  const aheadNeighbors = useMemo(
+    () =>
+      nearby_runners
+        .filter((r) => r.rank < participant.step_progress.current_rank)
+        .sort((a, b) => b.rank - a.rank)
+        .slice(0, 2),
+    [nearby_runners, participant.step_progress.current_rank]
+  );
+
+  const behindNeighbors = useMemo(
+    () =>
+      nearby_runners
+        .filter((r) => r.rank > participant.step_progress.current_rank)
+        .sort((a, b) => a.rank - b.rank)
+        .slice(0, 2),
+    [nearby_runners, participant.step_progress.current_rank]
+  );
 
   const sceneRunners: LeaderboardEntry[] = useMemo(() => {
     return [
@@ -87,13 +141,11 @@ export default function OverviewPage() {
   }, [participant, nearby_runners, stepsTarget, stepsEarned, completionPct]);
 
   return (
-    <div className="min-h-screen text-slate-800 flex flex-col font-sans">
+    <>
       <Head>
         <title>SUDHARVA MARATHON 2027 - Overview</title>
         <meta name="description" content="Every step makes a difference. Virtual Marathon 2027." />
       </Head>
-
-      <Header />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         
@@ -154,18 +206,18 @@ export default function OverviewPage() {
             <div className="space-y-1.5 flex-1">
               <div className="flex items-baseline space-x-3">
                 <span className="text-2xl sm:text-3xl font-black font-serif text-navy-950 tracking-tight">
-                  250 / 500 steps
+                  {stepsEarned.toLocaleString()} / {stepsTarget.toLocaleString()} steps
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 font-medium">
-                #6 of 128 · Halfway to the finish
+                #{participant.step_progress.current_rank} of {community_stats.total_participants} · {completionPct >= 100 ? 'Finished!' : completionPct >= 50 ? 'Halfway to the finish' : 'Building momentum'}
               </p>
 
-              {/* Thin blue progress bar (50%) */}
+              {/* Thin blue progress bar */}
               <div className="w-full max-w-xl bg-slate-100 rounded-full h-2 overflow-hidden mt-3 border border-slate-200/80">
                 <div
                   className="bg-gradient-to-r from-blue-600 to-indigo-600 h-full rounded-full transition-all duration-700"
-                  style={{ width: '50%' }}
+                  style={{ width: `${completionPct}%` }}
                 />
               </div>
             </div>
@@ -193,15 +245,15 @@ export default function OverviewPage() {
             </span>
             <div className="my-2">
               <div className="text-2xl sm:text-3xl font-black font-serif text-rose-600 tracking-tight">
-                Rahul
+                {participant.name}
               </div>
               <div className="text-xs font-mono font-bold text-slate-600 mt-0.5">
-                SDV2027-001
+                {participant.bib_number}
               </div>
             </div>
             <div>
               <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-pink-100 text-pink-700 border border-pink-200 inline-block">
-                5K VIRTUAL
+                {participant.category.name} VIRTUAL
               </span>
             </div>
           </div>
@@ -218,7 +270,7 @@ export default function OverviewPage() {
             </div>
             <div className="my-2">
               <div className="text-3xl sm:text-4xl font-black font-serif text-navy-950 tracking-tight">
-                250
+                {stepsEarned.toLocaleString()}
               </div>
             </div>
             <p className="text-xs text-slate-500 font-medium">
@@ -238,7 +290,7 @@ export default function OverviewPage() {
             </div>
             <div className="my-2">
               <div className="text-3xl sm:text-4xl font-black font-serif text-navy-950 tracking-tight">
-                250
+                {stepsRemaining.toLocaleString()}
               </div>
             </div>
             <p className="text-xs text-slate-500 font-medium">
@@ -255,7 +307,7 @@ export default function OverviewPage() {
             </div>
             <div className="my-2 flex items-center justify-between">
               <div className="text-3xl sm:text-4xl font-black font-serif text-navy-950 tracking-tight">
-                50%
+                {Math.round(completionPct)}%
               </div>
               {/* Circular progress indicator */}
               <div className="relative w-11 h-11 flex items-center justify-center">
@@ -269,7 +321,7 @@ export default function OverviewPage() {
                   />
                   <path
                     className="text-purple-600"
-                    strokeDasharray="50, 100"
+                    strokeDasharray={`${Math.round(completionPct)}, 100`}
                     strokeWidth="3.5"
                     strokeLinecap="round"
                     stroke="currentColor"
@@ -280,7 +332,7 @@ export default function OverviewPage() {
               </div>
             </div>
             <p className="text-xs text-slate-500 font-medium">
-              Halfway checkpoint
+              {completionPct >= 100 ? 'Finish line crossed' : completionPct >= 50 ? 'Halfway checkpoint' : 'Active checkpoint'}
             </p>
           </div>
 
@@ -293,7 +345,7 @@ export default function OverviewPage() {
             </div>
             <div className="my-2">
               <div className="text-3xl sm:text-4xl font-black font-serif text-navy-950 tracking-tight">
-                ₹1,250
+                ₹{eligibleRupees.toLocaleString('en-IN')}
               </div>
             </div>
             <p className="text-xs text-slate-500 font-medium">
@@ -325,21 +377,24 @@ export default function OverviewPage() {
               <div className="space-y-2.5 text-xs text-slate-600 font-medium my-2">
                 <div className="flex justify-between items-center py-1 border-b border-slate-100">
                   <span>Verified:</span>
-                  <span className="font-bold text-navy-950 text-sm">₹1,250</span>
+                  <span className="font-bold text-navy-950 text-sm">₹{eligibleRupees.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-slate-100">
                   <span>Pending verification:</span>
-                  <span className="font-bold text-slate-700 text-sm">₹200</span>
+                  <span className="font-bold text-slate-700 text-sm">₹{pendingRupees.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex justify-between items-center py-1 border-b border-slate-100">
                   <span>Next verified step:</span>
-                  <span className="font-bold text-slate-700 text-sm">₹0 / ₹5</span>
+                  <span className="font-bold text-slate-700 text-sm">₹{remainderTowardNextStep} / ₹{conversionRatePaise / 100}</span>
                 </div>
               </div>
 
               {/* Thin progress bar */}
               <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden my-3 border border-slate-200">
-                <div className="bg-rose-500 h-full rounded-full w-0" />
+                <div
+                  className="bg-rose-500 h-full rounded-full transition-all duration-500"
+                  style={{ width: `${Math.min(100, (remainderPaise / conversionRatePaise) * 100)}%` }}
+                />
               </div>
 
               <p className="text-xs text-slate-500 leading-relaxed">
@@ -391,35 +446,25 @@ export default function OverviewPage() {
                   AHEAD OF YOU
                 </div>
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                    <div className="flex items-center space-x-2.5">
-                      <div className="w-7 h-7 rounded-full bg-purple-600 flex items-center justify-center font-bold text-white text-xs shadow-2xs">
-                        A
+                  {aheadNeighbors.map((runner) => (
+                    <div key={runner.id} className="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-b-0">
+                      <div className="flex items-center space-x-2.5">
+                        <div
+                          className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-white text-xs shadow-2xs"
+                          style={{ backgroundColor: runner.avatar_color || '#7C3AED' }}
+                        >
+                          {runner.name.charAt(0)}
+                        </div>
+                        <span className="text-sm font-bold text-navy-950">{runner.name}</span>
                       </div>
-                      <span className="text-sm font-bold text-navy-950">Arjun</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xs font-black text-navy-950">268 steps</span>
-                      <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        +18 from you
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                    <div className="flex items-center space-x-2.5">
-                      <div className="w-7 h-7 rounded-full bg-emerald-600 flex items-center justify-center font-bold text-white text-xs shadow-2xs">
-                        K
+                      <div className="flex items-center space-x-2">
+                        <span className="text-xs font-black text-navy-950">{runner.steps_earned.toLocaleString()} steps</span>
+                        <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          +{Math.max(0, runner.steps_earned - stepsEarned)} from you
+                        </span>
                       </div>
-                      <span className="text-sm font-bold text-navy-950">Kavya</span>
                     </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xs font-black text-navy-950">259 steps</span>
-                      <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        +9 from you
-                      </span>
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
 
@@ -429,35 +474,25 @@ export default function OverviewPage() {
                   BEHIND YOU
                 </div>
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
-                    <div className="flex items-center space-x-2.5">
-                      <div className="w-7 h-7 rounded-full bg-blue-500 flex items-center justify-center font-bold text-white text-xs shadow-2xs">
-                        M
+                  {behindNeighbors.map((runner) => (
+                    <div key={runner.id} className="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-b-0">
+                      <div className="flex items-center space-x-2.5">
+                        <div
+                          className="w-7 h-7 rounded-full flex items-center justify-center font-bold text-white text-xs shadow-2xs"
+                          style={{ backgroundColor: runner.avatar_color || '#3B82F6' }}
+                        >
+                          {runner.name.charAt(0)}
+                        </div>
+                        <span className="text-sm font-bold text-navy-950">{runner.name}</span>
                       </div>
-                      <span className="text-sm font-bold text-navy-950">Meera</span>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xs font-black text-navy-950">237 steps</span>
-                      <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                        -13 from you
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between py-1.5">
-                    <div className="flex items-center space-x-2.5">
-                      <div className="w-7 h-7 rounded-full bg-amber-500 flex items-center justify-center font-bold text-white text-xs shadow-2xs">
-                        D
+                      <div className="flex items-center space-x-2">
+                        <span className="text-xs font-black text-navy-950">{runner.steps_earned.toLocaleString()} steps</span>
+                        <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+                          -{Math.max(0, stepsEarned - runner.steps_earned)} from you
+                        </span>
                       </div>
-                      <span className="text-sm font-bold text-navy-950">Dev</span>
                     </div>
-                    <div className="flex items-center space-x-2">
-                      <span className="text-xs font-black text-navy-950">221 steps</span>
-                      <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
-                        -29 from you
-                      </span>
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
 
@@ -472,32 +507,34 @@ export default function OverviewPage() {
                   Next achievement
                 </h3>
                 <span className="px-2.5 py-1 rounded-full bg-purple-100 border border-purple-200 text-purple-700 text-xs font-black">
-                  75%
+                  {next_achievement.required_percentage}%
                 </span>
               </div>
 
               <div className="flex items-center space-x-2 my-2">
                 <Award className="w-4 h-4 text-rose-500" />
                 <h4 className="text-base font-bold font-serif text-rose-600">
-                  The final stretch
+                  {next_achievement.title}
                 </h4>
               </div>
 
               <p className="text-xs text-slate-500 mb-4 leading-relaxed font-medium">
-                Just 125 more steps to your next milestone.
+                {stepsToNextMilestone > 0
+                  ? `Just ${stepsToNextMilestone.toLocaleString()} more steps to your next milestone.`
+                  : next_achievement.description}
               </p>
 
-              {/* Progress: 250 / 375 steps & 67% */}
+              {/* Progress toward next milestone */}
               <div className="flex items-center justify-between text-xs mb-1.5">
-                <span className="font-black text-navy-950">250 / 375 steps</span>
-                <span className="font-bold text-blue-600">67%</span>
+                <span className="font-black text-navy-950">{stepsEarned.toLocaleString()} / {nextMilestoneTargetSteps.toLocaleString()} steps</span>
+                <span className="font-bold text-blue-600">{milestonePct}%</span>
               </div>
 
               {/* Blue progress bar */}
               <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200">
                 <div
                   className="bg-blue-600 h-full rounded-full transition-all duration-500"
-                  style={{ width: '67%' }}
+                  style={{ width: `${milestonePct}%` }}
                 />
               </div>
             </div>
@@ -525,7 +562,7 @@ export default function OverviewPage() {
             {/* Stat 1 */}
             <div className="p-2">
               <div className="text-3xl sm:text-4xl font-black font-serif text-navy-950 tracking-tight">
-                128
+                {community_stats.total_participants.toLocaleString()}
               </div>
               <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-1">
                 Participants
@@ -535,7 +572,7 @@ export default function OverviewPage() {
             {/* Stat 2 */}
             <div className="p-2">
               <div className="text-3xl sm:text-4xl font-black font-serif text-navy-950 tracking-tight">
-                24,600
+                {community_stats.total_steps.toLocaleString()}
               </div>
               <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-1">
                 Virtual steps
@@ -545,7 +582,9 @@ export default function OverviewPage() {
             {/* Stat 3 */}
             <div className="p-2">
               <div className="text-3xl sm:text-4xl font-black font-serif text-navy-950 tracking-tight">
-                ₹3.2 lakh
+                ₹{community_stats.total_funds_raised >= 100000
+                  ? `${(community_stats.total_funds_raised / 100000).toFixed(2)} lakh`
+                  : community_stats.total_funds_raised.toLocaleString('en-IN')}
               </div>
               <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-1">
                 Raised together
@@ -555,10 +594,10 @@ export default function OverviewPage() {
             {/* Stat 4 */}
             <div className="p-2">
               <div className="text-3xl sm:text-4xl font-black font-serif text-navy-950 tracking-tight">
-                9
+                {community_stats.active_cities}
               </div>
               <div className="text-xs font-bold text-slate-500 uppercase tracking-wider mt-1">
-                Completed
+                Active cities
               </div>
             </div>
           </div>
@@ -573,6 +612,6 @@ export default function OverviewPage() {
         </div>
 
       </main>
-    </div>
+    </>
   );
 }

@@ -1,10 +1,18 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { useRouter } from 'next/router';
 import { Bell, Trophy, Activity, Award } from 'lucide-react';
+import { SudharvaLogo } from './SudharvaLogo';
 
-export const Header: React.FC = () => {
+interface HeaderProps {
+  participantName?: string;
+  bibNumber?: string;
+}
+
+export const Header: React.FC<HeaderProps> = ({
+  participantName = 'Rahul',
+  bibNumber = 'SUD-2027-01',
+}) => {
   const router = useRouter();
   const currentPath = router.pathname;
 
@@ -14,22 +22,25 @@ export const Header: React.FC = () => {
     { label: 'Achievements', href: '/achievements', icon: Award },
   ];
 
+  // Prefetch sibling routes on mount for snappy SPA page transitions
+  useEffect(() => {
+    navItems.forEach((item) => {
+      if (item.href !== currentPath) {
+        router.prefetch(item.href).catch(() => {});
+      }
+    });
+  }, [currentPath, router]);
+
+  const initial = participantName.trim().charAt(0).toUpperCase() || 'R';
+
   return (
     <header className="sticky top-0 z-50 w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-20">
           
-          {/* Official SUDHARVA Logo */}
-          <Link href="/" className="flex items-center group py-2">
-            <div className="relative h-11 w-36 sm:h-13 sm:w-44 transition-transform duration-200 group-hover:scale-105">
-              <Image
-                src="/assets/sudharva-logo.png"
-                alt="SUDHARVA - RUN AGAINST DIABETES"
-                fill
-                priority
-                className="object-contain object-left"
-              />
-            </div>
+          {/* Native Transparent SUDHARVA Brand Logo */}
+          <Link href="/" className="flex items-center group py-2 shrink-0">
+            <SudharvaLogo className="transition-transform duration-200 group-hover:scale-[1.03]" />
           </Link>
 
           {/* Navigation Links */}
@@ -64,14 +75,14 @@ export const Header: React.FC = () => {
               <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white animate-pulse" />
             </button>
 
-            {/* Rahul Profile Pill */}
-            <div className="flex items-center space-x-3 pl-2 pr-4 py-1.5 rounded-2xl bg-slate-50 border border-slate-200">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-purple-600 flex items-center justify-center font-bold text-sm text-white shadow-sm">
-                R
+            {/* Participant Profile Pill */}
+            <div className="flex items-center space-x-2.5 sm:space-x-3 pl-2 pr-3 sm:pr-4 py-1.5 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-br from-rose-500 to-purple-600 flex items-center justify-center font-bold text-sm text-white shadow-sm">
+                {initial}
               </div>
-              <div className="flex flex-col text-left">
-                <span className="text-xs font-bold text-slate-900 tracking-wide">Rahul</span>
-                <span className="text-[10px] text-pink-600 font-bold">BIB #SUD-2027-01</span>
+              <div className="hidden sm:flex flex-col text-left">
+                <span className="text-xs font-bold text-slate-900 tracking-wide">{participantName}</span>
+                <span className="text-[10px] text-pink-600 font-bold">BIB #{bibNumber}</span>
               </div>
             </div>
 
